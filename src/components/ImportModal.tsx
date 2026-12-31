@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Check, FolderPlus, HardDriveDownload, ImagePlus, X } from 'lucide-react';
 import type { CategoryRecord, ImportProgressState } from '../types/vault';
 import { formatPhotoCount } from '../lib/format';
@@ -7,6 +7,7 @@ interface ImportModalProps {
   open: boolean;
   categories: CategoryRecord[];
   selectedCategoryIds: string[];
+  suspendEscape?: boolean;
   onToggleCategory: (id: string) => void;
   onQuickCreateCategory: () => void;
   onFilesPicked: (files: FileList) => void;
@@ -19,6 +20,7 @@ export function ImportModal({
   open,
   categories,
   selectedCategoryIds,
+  suspendEscape = false,
   onToggleCategory,
   onQuickCreateCategory,
   onFilesPicked,
@@ -28,8 +30,6 @@ export function ImportModal({
 }: ImportModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  if (!open) return null;
-
   const isImporting = Boolean(progress?.active);
   const isFinished = Boolean(progress && !progress.active && progress.total > 0);
   const percent =
@@ -37,13 +37,31 @@ export function ImportModal({
       ? Math.round((progress.completed / progress.total) * 100)
       : 0;
 
+  useEffect(() => {
+    if (!open || isImporting || suspendEscape) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isFinished) onDismissProgress();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, isImporting, isFinished, suspendEscape, onDismissProgress, onClose]);
+
+  if (!open) return null;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-xs p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="import-modal-title"
-      onClick={() => !isImporting && onClose()}
+      onClick={() => {
+        if (isImporting) return;
+        if (isFinished) onDismissProgress();
+        onClose();
+      }}
     >
       <div
         className="w-full sm:max-w-md max-h-[90vh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 shadow-xl animate-sheet-up sm:animate-fade-scale overflow-hidden"

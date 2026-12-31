@@ -55,8 +55,15 @@ export function CategoriesView({
   useEffect(() => {
     if (!openMenuId) return;
     const close = () => setOpenMenuId(null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
     window.addEventListener('click', close);
-    return () => window.removeEventListener('click', close);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [openMenuId]);
 
   const latestPhoto = photos.length
@@ -248,7 +255,9 @@ export function CategoriesView({
                   return (
                     <article
                       key={cat.id}
-                      className="group relative flex flex-col rounded-2xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 overflow-visible hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors"
+                      className={`group relative flex flex-col rounded-2xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 overflow-visible hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors ${
+                        menuOpen ? 'z-30' : ''
+                      }`}
                     >
                       <button
                         type="button"
@@ -299,7 +308,7 @@ export function CategoriesView({
 
                         {menuOpen && (
                           <div
-                            className="absolute right-0 mt-1.5 w-40 rounded-xl bg-white dark:bg-[#1C1C21] border border-zinc-200 dark:border-zinc-700 shadow-lg py-1 z-20"
+                            className="absolute right-0 mt-1.5 w-40 rounded-xl bg-white dark:bg-[#1C1C21] border border-zinc-200 dark:border-zinc-700 shadow-lg py-1 z-40"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <button

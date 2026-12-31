@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownUp,
   ArrowLeft,
@@ -44,6 +44,7 @@ interface GalleryViewProps {
   onBulkMoveCopy: (ids: string[], mode: 'move' | 'copy') => void;
   onBulkDownload: (ids: string[]) => void;
   onBulkDelete: (ids: string[]) => void;
+  onSelectModeChange?: (active: boolean) => void;
 }
 
 const DENSITY_CLASS: Record<GridDensity, string> = {
@@ -79,6 +80,7 @@ export function GalleryView({
   onBulkMoveCopy,
   onBulkDownload,
   onBulkDelete,
+  onSelectModeChange,
 }: GalleryViewProps) {
   const [query, setQuery] = useState('');
   const [selectMode, setSelectMode] = useState(false);
@@ -86,6 +88,30 @@ export function GalleryView({
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
+
+  // Reset transient state when switching categories / All Photos / Uncategorized
+  useEffect(() => {
+    setQuery('');
+    setSelectMode(false);
+    setSelectedIds(new Set());
+    setSortMenuOpen(false);
+  }, [activeCategory?.id, uncategorizedOnly]);
+
+  // Report multi-select mode so mobile floating import button stays out of the way
+  useEffect(() => {
+    onSelectModeChange?.(selectMode);
+    return () => onSelectModeChange?.(false);
+  }, [selectMode, onSelectModeChange]);
+
+  // Dismiss sort dropdown on Escape
+  useEffect(() => {
+    if (!sortMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSortMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sortMenuOpen]);
 
   const categoryNameMap = useMemo(
     () => new Map(categories.map((c) => [c.id, c.name])),
@@ -337,8 +363,8 @@ export function GalleryView({
 
             {sortMenuOpen && (
               <>
-                <div className="fixed inset-0 z-20" onClick={() => setSortMenuOpen(false)} />
-                <div className="absolute right-0 mt-1.5 w-48 rounded-xl bg-white dark:bg-[#1C1C21] border border-zinc-200 dark:border-zinc-700 shadow-lg py-1.5 z-30">
+                <div className="fixed inset-0 z-40" onClick={() => setSortMenuOpen(false)} />
+                <div className="absolute right-0 mt-1.5 w-48 rounded-xl bg-white dark:bg-[#1C1C21] border border-zinc-200 dark:border-zinc-700 shadow-lg py-1.5 z-40">
                   {(['importedAt', 'takenAt', 'name', 'fileSize'] as SortField[]).map((field) => {
                     const active = sortBy === field;
                     return (
@@ -502,7 +528,7 @@ export function GalleryView({
 
       {/* Bulk Action Bar */}
       {selectMode && selectedIds.size > 0 && (
-        <div className="fixed left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:min-w-[440px] z-30 bottom-[calc(64px+env(safe-area-inset-bottom,0px))] md:bottom-6 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-2xl px-2 py-2 grid grid-cols-4 gap-1">
+        <div className="fixed left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:min-w-[440px] z-40 bottom-[calc(64px+env(safe-area-inset-bottom,0px))] md:bottom-6 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-2xl px-2 py-2 grid grid-cols-4 gap-1">
           <button
             type="button"
             onClick={() => {

@@ -29,6 +29,7 @@ interface PhotoViewerProps {
   photos: PhotoRecord[];
   activeIndex: number;
   categories: CategoryRecord[];
+  suspendShortcuts?: boolean;
   onIndexChange: (nextIndex: number) => void;
   onClose: () => void;
   onMoveCopy: (photo: PhotoRecord, mode: 'move' | 'copy') => void;
@@ -41,6 +42,7 @@ export function PhotoViewer({
   photos,
   activeIndex,
   categories,
+  suspendShortcuts = false,
   onIndexChange,
   onClose,
   onMoveCopy,
@@ -96,6 +98,7 @@ export function PhotoViewer({
 
   // Keyboard shortcuts
   useEffect(() => {
+    if (suspendShortcuts) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') {
@@ -111,7 +114,7 @@ export function PhotoViewer({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showInfo, onClose, goPrev, goNext]);
+  }, [suspendShortcuts, showInfo, onClose, goPrev, goNext]);
 
   // Lock body scroll while viewer is open
   useEffect(() => {

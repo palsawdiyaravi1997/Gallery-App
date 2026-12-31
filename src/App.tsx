@@ -95,6 +95,7 @@ export default function App() {
 
   const [confirmState, setConfirmState] = useState<ConfirmState>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [gallerySelectMode, setGallerySelectMode] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -405,6 +406,24 @@ export default function App() {
     await updatePhotoRecords(updatedList);
     const updatedMap = new Map(updatedList.map((p) => [p.id, p]));
     setPhotos((prev) => prev.map((p) => updatedMap.get(p.id) ?? p));
+
+    // If photos were moved OUT of the currently viewed category, remove them from the open viewer list
+    if (
+      mode === 'move' &&
+      moveCopyState.sourceCategoryId &&
+      !targetCategoryIds.includes(moveCopyState.sourceCategoryId) &&
+      viewerState
+    ) {
+      const remaining = viewerState.photos.filter((p) => !idSet.has(p.id));
+      if (remaining.length === 0) setViewerState(null);
+      else {
+        setViewerState({
+          photos: remaining,
+          index: Math.min(viewerState.index, remaining.length - 1),
+        });
+      }
+    }
+
     notify(
       `${mode === 'move' ? 'Moved' : 'Copied'} ${formatPhotoCount(updatedList.length)}.`
     );
@@ -452,6 +471,16 @@ export default function App() {
           await updatePhotoRecords(updated);
           const map = new Map(updated.map((p) => [p.id, p]));
           setPhotos((prev) => prev.map((p) => map.get(p.id) ?? p));
+          if (viewerState && activeCategoryId === cid) {
+            const remaining = viewerState.photos.filter((p) => !idSet.has(p.id));
+            if (remaining.length === 0) setViewerState(null);
+            else {
+              setViewerState({
+                photos: remaining,
+                index: Math.min(viewerState.index, remaining.length - 1),
+              });
+            }
+          }
           notify(`Removed ${formatPhotoCount(updated.length)} from category.`);
         } else {
           await deletePhotosPermanently(confirmState.ids);
@@ -652,16 +681,19 @@ export default function App() {
               setActiveCategoryId(null);
               setUncategorizedOnly(false);
               setActiveTab('gallery');
+              window.scrollTo({ top: 0, behavior: 'auto' });
             }}
             onOpenUncategorized={() => {
               setActiveCategoryId(null);
               setUncategorizedOnly(true);
               setActiveTab('gallery');
+              window.scrollTo({ top: 0, behavior: 'auto' });
             }}
             onOpenCategory={(catId) => {
               setActiveCategoryId(catId);
               setUncategorizedOnly(false);
               setActiveTab('gallery');
+              window.scrollTo({ top: 0, behavior: 'auto' });
             }}
             onCreateCategory={() => {
               setEditingCategory(null);
@@ -721,6 +753,7 @@ export default function App() {
                 removeFromCategoryOnly: activeCategoryId,
               })
             }
+            onSelectModeChange={setGallerySelectMode}
           />
         ) : (
           <SettingsView
@@ -738,8 +771,8 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Floating Import Button */}
-      {!booting && !bootError && activeTab !== 'settings' && (
+      {/* Mobile Floating Import Button (hidden in Settings and during Gallery multi-select) */}
+      {!booting && !bootError && activeTab !== 'settings' && !(activeTab === 'gallery' && gallerySelectMode) && (
         <button
           type="button"
           onClick={openImportModal}
@@ -778,66 +811,13 @@ export default function App() {
         </div>
       </nav>
 
-      {/* Modals & Overlays */}
-      <CategoryModal
-        open={categoryModalOpen}
-        editingCategory={editingCategory}
-        categoryPhotos={editingCategoryPhotos}
-        onClose={() => setCategoryModalOpen(false)}
-        onSave={handleSaveCategory}
-      />
-
-      <ImportModal
-        open={importModalOpen}
-        categories={categories}
-        selectedCategoryIds={importTargetIds}
-        onToggleCategory={(id) =>
-          setImportTargetIds((prev) =>
-            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-          )
-        }
-        onQuickCreateCategory={() => {
-          setEditingCategory(null);
-          setCategoryModalOpen(true);
-        }}
-        onFilesPicked={(files) => void handleImportFiles(files)}
-        progress={importProgress}
-        onDismissProgress={() => setImportProgress(null)}
-        onClose={() => setImportModalOpen(false)}
-      />
-
-      <MoveCopyModal
-        open={moveCopyState.open}
-        mode={moveCopyState.mode}
-        photoCount={moveCopyState.photoIds.length}
-        categories={categories}
-        photoCountsByCategory={photoCountsByCategory}
-        sourceCategoryId={moveCopyState.sourceCategoryId}
-        onClose={() => setMoveCopyState((prev) => ({ ...prev, open: false }))}
-        onConfirm={handleApplyMoveCopy}
-        onQuickCreateCategory={handleQuickCreateCategory}
-      />
-
-      <DuplicatesSheet
-        open={duplicatesOpen}
-        photos={photos}
-        categories={categories}
-        onClose={() => setDuplicatesOpen(false)}
-        onInspectPhoto={(photo) => {
-          setDuplicatesOpen(false);
-          const idx = photos.findIndex((p) => p.id === photo.id);
-          if (idx >= 0) setViewerState({ photos, index: idx });
-        }}
-        onRequestDeleteIds={(ids, summary) => {
-          setConfirmState({ kind: 'deletePhotos', ids, label: summary });
-        }}
-      />
-
+      {/* Modals & Overlays (layered: base sheets z-50 < MoveCopyModal z-[60] < CategoryModal z-[65] < ConfirmDialog z-[70] < Toast z-[80]) */}
       {viewerState && viewerPhotos && viewerPhotos.length > 0 && (
         <PhotoViewer
           photos={viewerPhotos}
           activeIndex={Math.min(viewerState.index, viewerPhotos.length - 1)}
           categories={categories}
+          suspendShortcuts={moveCopyState.open || categoryModalOpen || Boolean(confirmState)}
           onIndexChange={(nextIndex) =>
             setViewerState((prev) => (prev ? { ...prev, index: nextIndex } : null))
           }
@@ -862,6 +842,62 @@ export default function App() {
           onNotify={notify}
         />
       )}
+
+      <ImportModal
+        open={importModalOpen}
+        categories={categories}
+        selectedCategoryIds={importTargetIds}
+        suspendEscape={categoryModalOpen}
+        onToggleCategory={(id) =>
+          setImportTargetIds((prev) =>
+            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+          )
+        }
+        onQuickCreateCategory={() => {
+          setEditingCategory(null);
+          setCategoryModalOpen(true);
+        }}
+        onFilesPicked={(files) => void handleImportFiles(files)}
+        progress={importProgress}
+        onDismissProgress={() => setImportProgress(null)}
+        onClose={() => setImportModalOpen(false)}
+      />
+
+      <DuplicatesSheet
+        open={duplicatesOpen}
+        photos={photos}
+        categories={categories}
+        suspendEscape={Boolean(confirmState)}
+        onClose={() => setDuplicatesOpen(false)}
+        onInspectPhoto={(photo) => {
+          setDuplicatesOpen(false);
+          const idx = photos.findIndex((p) => p.id === photo.id);
+          if (idx >= 0) setViewerState({ photos, index: idx });
+        }}
+        onRequestDeleteIds={(ids, summary) => {
+          setConfirmState({ kind: 'deletePhotos', ids, label: summary });
+        }}
+      />
+
+      <MoveCopyModal
+        open={moveCopyState.open}
+        mode={moveCopyState.mode}
+        photoCount={moveCopyState.photoIds.length}
+        categories={categories}
+        photoCountsByCategory={photoCountsByCategory}
+        sourceCategoryId={moveCopyState.sourceCategoryId}
+        onClose={() => setMoveCopyState((prev) => ({ ...prev, open: false }))}
+        onConfirm={handleApplyMoveCopy}
+        onQuickCreateCategory={handleQuickCreateCategory}
+      />
+
+      <CategoryModal
+        open={categoryModalOpen}
+        editingCategory={editingCategory}
+        categoryPhotos={editingCategoryPhotos}
+        onClose={() => setCategoryModalOpen(false)}
+        onSave={handleSaveCategory}
+      />
 
       {/* Confirmation Dialogs */}
       <ConfirmDialog
@@ -931,7 +967,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed left-1/2 -translate-x-1/2 bottom-[calc(72px+env(safe-area-inset-bottom,0px))] md:bottom-6 z-[60] max-w-[90vw] rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 px-4 py-2.5 text-sm font-medium shadow-lg animate-fade-scale text-center"
+          className="fixed left-1/2 -translate-x-1/2 bottom-[calc(72px+env(safe-area-inset-bottom,0px))] md:bottom-6 z-[80] max-w-[90vw] rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 px-4 py-2.5 text-sm font-medium shadow-lg animate-fade-scale text-center"
         >
           {toast}
         </div>

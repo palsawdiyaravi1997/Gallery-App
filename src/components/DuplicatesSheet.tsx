@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Trash2, X } from 'lucide-react';
 import type { CategoryRecord, PhotoRecord } from '../types/vault';
 import { detectDuplicates } from '../lib/media';
@@ -9,6 +9,7 @@ interface DuplicatesSheetProps {
   open: boolean;
   photos: PhotoRecord[];
   categories: CategoryRecord[];
+  suspendEscape?: boolean;
   onClose: () => void;
   onInspectPhoto: (photo: PhotoRecord) => void;
   onRequestDeleteIds: (ids: string[], summary: string) => void;
@@ -18,6 +19,7 @@ export function DuplicatesSheet({
   open,
   photos,
   categories,
+  suspendEscape = false,
   onClose,
   onInspectPhoto,
   onRequestDeleteIds,
@@ -31,6 +33,15 @@ export function DuplicatesSheet({
     () => (open ? detectDuplicates(photos, threshold) : { exactGroups: [], similarGroups: [] }),
     [open, photos, threshold]
   );
+
+  useEffect(() => {
+    if (!open || suspendEscape) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, suspendEscape, onClose]);
 
   if (!open) return null;
 
